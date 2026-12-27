@@ -1,0 +1,8 @@
+# Lokalne eksporty / prywatne kopie bazy - NIE commituj do publicznego repo!
+local-backup/
+*.db
+*.sqlite
+*.sqlite3
+tracker-data*.json
+.DS_Store
+Thumbs.db

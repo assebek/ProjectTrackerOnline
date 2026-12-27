@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Personal Project Tracker</title>
+
+  <!-- iOS / PWA Meta Tags -->
+  <meta name="theme-color" content="#0a0f1a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ProjectTracker" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              850: '#151f32',
+              950: '#0a0f1a'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    body {
+      padding-bottom: var(--safe-bottom);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .safe-header {
+      padding-top: var(--safe-top);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .drag-over-target {
+      outline: 2px dashed #818cf8 !important;
+      outline-offset: -2px;
+      background-color: rgba(79, 70, 229, 0.12) !important;
+    }
+    .dragging-item {
+      opacity: 0.45;
+    }
+    @media (max-width: 1023px) {
+      .mobile-hidden {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- TOP NAVBAR -->
+  <header class="safe-header border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-lg shadow-lg shadow-indigo-600/30 shrink-0">
+          PT
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">Personal Project Tracker</h1>
+          <p class="text-[11px] text-slate-400 truncate">Online • iPhone &amp; Win10 • GitHub Sync</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <!-- GitHub Sync Status Pill -->
+        <button id="syncStatusBtn" onclick="openSyncModal()" title="Ustawienia synchronizacji GitHub i import/eksport"
+                class="px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1.5">
+          <span id="syncStatusIcon">⚙️</span>
+          <span id="syncStatusText" class="max-w-[130px] sm:max-w-none truncate">Tryb lokalny</span>
+        </button>
+
+        <button id="syncNowBtn" onclick="manualSyncNow()" title="Synchronizuj teraz z GitHubem"
+                class="hidden px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">
+          🔄
+        </button>
+
+        <button onclick="openObsidianConfigModal()" class="px-2.5 py-2 rounded-lg bg-purple-950/70 hover:bg-purple-900/70 text-purple-200 border border-purple-700/60 text-xs font-medium transition flex items-center gap-1.5">
+          <span>🟣</span>
+          <span id="navObsidianVaultName" class="font-semibold text-white hidden sm:inline">Notatki</span>
+        </button>
+
+        <label class="flex items-center gap-1.5 text-xs text-slate-200 bg-slate-800/90 hover:bg-slate-800 px-2.5 py-2 rounded-lg border border-slate-700 cursor-pointer select-none transition" title="Pokaż zarchiwizowane">
+          <input type="checkbox" id="toggleArchived" class="rounded bg-slate-900 border-slate-600 text-amber-500 focus:ring-amber-500" onchange="onToggleArchivedChange()" />
+          <span class="hidden md:inline">🗄️ Archiwum</span>
+          <span class="md:hidden">🗄️</span>
+        </label>
+
+        <button onclick="openModal('quickAddModal')" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1 shadow-lg shadow-emerald-600/20">
+          <span>⚡</span>
+          <span class="hidden sm:inline">Szybkie dodawanie</span>
+        </button>
+
+        <button onclick="openModal('projectModal')" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1 shadow-lg shadow-indigo-600/20">
+          <span>+ Projekt</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONFLICT / SETUP BANNER -->
+  <div id="topBanner" class="hidden max-w-7xl mx-auto w-full px-3 sm:px-6 pt-3"></div>
+
+  <!-- MAIN LAYOUT -->
+  <div class="max-w-7xl mx-auto w-full flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-3 sm:p-6">
+
+    <!-- SIDEBAR: PROJECTS LIST -->
+    <aside id="projectsSidebar" class="lg:col-span-4 xl:col-span-4 flex flex-col gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Twoje Projekty</h2>
+            <p class="text-[11px] text-slate-500">Użyj ▲/▼ lub przeciągnij ⋮⋮ aby zmienić kolejność</p>
+          </div>
+          <span id="projectsCount" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium">0</span>
+        </div>
+
+        <div id="projectsList" class="space-y-2.5">
+          <div class="text-sm text-slate-500 py-4 text-center">Ładowanie projektów...</div>
+        </div>
+
+        <!-- ARCHIVED PROJECTS SECTION -->
+        <div id="archivedProjectsSection" class="hidden mt-5 pt-4 border-t border-slate-800">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <span>🗄️ Zarchiwizowane projekty</span>
+            </h3>
+            <span id="archivedProjectsCount" class="text-xs px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300">0</span>
+          </div>
+          <div id="archivedProjectsList" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT: PROJECT TREE -->
+    <main id="projectMain" class="lg:col-span-8 xl:col-span-8 flex flex-col gap-4">
+      <!-- Mobile Back to Projects Bar -->
+      <div id="mobileBackBar" class="hidden lg:hidden">
+        <button onclick="showMobileProjectsList()" class="w-full py-2.5 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-medium text-indigo-300 flex items-center justify-between transition">
+          <span>← Wróć do listy projektów</span>
+          <span id="mobileProjectsCountHint" class="text-xs text-slate-400"></span>
+        </button>
+      </div>
+
+      <div id="emptyState" class="bg-slate-900/60 border border-dashed border-slate-800 rounded-2xl p-8 sm:p-12 text-center my-auto">
+        <div class="w-14 h-14 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center mx-auto mb-4 text-2xl">
+          📁
+        </div>
+        <h3 class="text-lg font-semibold text-white mb-1">Wybierz lub utwórz projekt</h3>
+        <p class="text-sm text-slate-400 max-w-md mx-auto mb-6">
+          Wybierz projekt z listy, zaimportuj swoją dotychczasową bazę JSON albo połącz aplikację ze swoim prywatnym repozytorium GitHub.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-2.5">
+          <button onclick="openModal('projectModal')" class="px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition">
+            + Utwórz nowy projekt
+          </button>
+          <button onclick="openSyncModal()" class="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-sm font-medium transition">
+            ☁️ Połącz z GitHubem / Importuj dane
+          </button>
+        </div>
+      </div>
+
+      <div id="projectView" class="hidden space-y-5">
+        <!-- Project Header -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="activeProjectName" class="text-xl font-bold text-white"></h2>
+                <span id="activeProjectArchivedBadge" class="hidden text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                  🗄️ Zarchiwizowany
+                </span>
+                <span id="activeProjectObsidianBadge" class="hidden text-xs px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium">
+                  🟣 Notatka .md
+                </span>
+              </div>
+              <p id="activeProjectDesc" class="text-sm text-slate-400"></p>
+              <p id="activeProjectDate" class="text-xs text-slate-500 pt-1"></p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button onclick="openObsidianNoteModal('project', activeProjectId)" class="px-3 py-2 rounded-lg bg-purple-700 hover:bg-purple-600 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 shadow-lg shadow-purple-700/20">
+                <span>🟣 Notatka</span>
+              </button>
+              <button onclick="openModal('moduleModal')" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-medium transition">
+                + Dodaj Moduł
+              </button>
+              <button onclick="openEditProjectModal()" title="Edytuj nazwę i opis projektu" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm border border-slate-700 transition">
+                ✏️ Edytuj
+              </button>
+              <button id="archiveProjectBtn" onclick="toggleArchiveActiveProject()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm border border-slate-700 transition">
+                Archiwizuj
+              </button>
+              <button onclick="deleteActiveProject()" title="Usuń projekt trwale" class="px-3 py-2 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 text-xs sm:text-sm border border-rose-800/60 transition">
+                🗑️
+              </button>
+            </div>
+          </div>
+
+          <!-- OVERALL PROJECT PROGRESS PANEL -->
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-4 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-indigo-400">
+                  📊 Postęp ogólny projektu
+                </h3>
+                <p id="overallProgressSummaryText" class="text-xs text-slate-400 mt-0.5"></p>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span id="overallProgressPercent" class="text-2xl font-extrabold text-white">0%</span>
+                <span class="text-xs text-slate-400">ukończono</span>
+              </div>
+            </div>
+
+            <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden p-0.5">
+              <div id="overallProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+              <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5">
+                <div class="text-[11px] text-slate-400">Wszystkie zadania</div>
+                <div id="statTotalTasks" class="text-lg font-bold text-white mt-0.5">0</div>
+              </div>
+              <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5">
+                <div class="text-[11px] text-slate-400">Do zrobienia</div>
+                <div id="statTodoTasks" class="text-lg font-bold text-slate-200 mt-0.5">0</div>
+              </div>
+              <div class="bg-slate-900/90 border border-amber-500/20 rounded-lg p-2.5">
+                <div class="text-[11px] text-amber-300/80">W trakcie</div>
+                <div id="statInProgressTasks" class="text-lg font-bold text-amber-300 mt-0.5">0</div>
+              </div>
+              <div class="bg-slate-900/90 border border-emerald-500/20 rounded-lg p-2.5">
+                <div class="text-[11px] text-emerald-300/80">Gotowe</div>
+                <div id="statDoneTasks" class="text-lg font-bold text-emerald-400 mt-0.5">0</div>
+              </div>
+            </div>
+
+            <div id="overallSubtasksContainer" class="hidden pt-2 border-t border-slate-800/80">
+              <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
+                <span>Postęp wszystkich podpunktów (checklista)</span>
+                <span id="overallSubtasksText" class="font-mono text-slate-300">0/0 (0%)</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="overallSubtasksBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modules Container -->
+        <div id="modulesContainer" class="space-y-5"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL: GITHUB SYNC & DATA BACKUP -->
+  <div id="syncModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-indigo-700/60 rounded-xl max-w-xl w-full p-5 shadow-2xl max-h-[92dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <span>☁️ Synchronizacja GitHub (iPhone ↔ Win10)</span>
+        </h3>
+        <button onclick="closeModal('syncModal')" class="text-slate-400 hover:text-white text-lg px-1">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-4 leading-relaxed">
+        Twoje projekty są zapisywane w <strong>prywatnym repozytorium GitHub</strong> jako plik JSON.
+        Token zapisuje się wyłącznie lokalnie w pamięci przeglądarki tego urządzenia.
+      </p>
+
+      <form onsubmit="submitSyncConfig(event)" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Właściciel / Login GitHub *</label>
+            <input type="text" id="syncOwnerInput" placeholder="np. twoj-login"
+                   class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Nazwa PRYWATNEGO repo na dane *</label>
+            <input type="text" id="syncRepoInput" placeholder="np. ProjectTrackerData"
+                   class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Gałąź (branch)</label>
+            <input type="text" id="syncBranchInput" value="main" placeholder="main"
+                   class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Ścieżka pliku bazy</label>
+            <input type="text" id="syncPathInput" value="tracker-data.json" placeholder="tracker-data.json"
+                   class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">GitHub Personal Access Token (Fine-Grained: Contents Read &amp; Write) *</label>
+          <input type="password" id="syncTokenInput" placeholder="github_pat_..." autocomplete="off"
+                 class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white font-mono focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <div id="syncLastInfo" class="text-[11px] text-slate-400 bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button type="button" onclick="disconnectGitHubSync()" class="px-3 py-2 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-800/60 text-xs font-medium transition">
+            Rozłącz (tryb lokalny)
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeModal('syncModal')" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm">Anuluj</button>
+            <button type="submit" id="syncConnectBtn" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-medium">
+              💾 Zapisz i połącz
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Szybkie parowanie iPhone <-> Win10 -->
+      <div class="mt-5 pt-4 border-t border-slate-800 space-y-2.5">
+        <h4 class="text-xs font-semibold uppercase tracking-wider text-indigo-300">📱 Szybkie przeniesienie ustawień na iPhone</h4>
+        <p class="text-[11px] text-slate-400">
+          Skopiuj kod konfiguracji na laptopie i wklej go na iPhonie (zawiera token — prześlij wyłącznie prywatnie, np. przez AirDrop / prywatną notatkę iCloud).
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="copySetupCode()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">
+            📋 Kopiuj kod konfiguracji
+          </button>
+          <button type="button" onclick="pasteSetupCode()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">
+            📥 Wklej kod konfiguracji
+          </button>
+        </div>
+      </div>
+
+      <!-- Import / Eksport bazy JSON -->
+      <div class="mt-5 pt-4 border-t border-slate-800 space-y-2.5">
+        <h4 class="text-xs font-semibold uppercase tracking-wider text-emerald-300">📦 Migracja i kopia zapasowa danych (JSON)</h4>
+        <p class="text-[11px] text-slate-400">
+          Zaimportuj wyeksportowany plik <code>tracker-data-export.json</code> z dotychczasowej bazy <code>projects.db</code> albo pobierz kopię zapasową.
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <label class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium cursor-pointer transition inline-flex items-center gap-1.5">
+            <span>📂 Importuj plik JSON</span>
+            <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden" onchange="handleImportJsonFile(event)" />
+          </label>
+          <button type="button" onclick="exportDataJsonFile()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">
+            💾 Pobierz backup JSON
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW PROJECT -->
+  <div id="projectModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Nowy Projekt</h3>
+        <button onclick="closeModal('projectModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="submitNewProject(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Nazwa projektu *</label>
+          <input type="text" id="projNameInput" required placeholder="np. Ploter frezujący" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Opis (opcjonalnie)</label>
+          <textarea id="projDescInput" rows="3" placeholder="Krótki opis celu projektu..." class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('projectModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">Anuluj</button>
+          <button type="submit" id="projSubmitBtn" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Utwórz</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW MODULE -->
+  <div id="moduleModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Nowy Moduł</h3>
+        <button onclick="closeModal('moduleModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="submitNewModule(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Nazwa modułu *</label>
+          <input type="text" id="modNameInput" required placeholder="np. Konstrukcja, Sterowanie, Elektronika..." class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('moduleModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">Anuluj</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Dodaj moduł</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: NEW TASK -->
+  <div id="taskModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Nowe Zadanie</h3>
+        <button onclick="closeModal('taskModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="submitNewTask(event)" class="space-y-4">
+        <input type="hidden" id="taskModuleIdInput" />
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Tytuł zadania *</label>
+          <input type="text" id="taskTitleInput" required placeholder="np. Dobór prowadnic liniowych" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Opis (opcjonalnie)</label>
+          <textarea id="taskDescInput" rows="2" placeholder="Dodatkowe szczegóły techniczne..." class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Priorytet</label>
+          <select id="taskPriorityInput" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500">
+            <option value="1">🔥 Wysoki (1)</option>
+            <option value="2" selected>⚡ Normalny (2)</option>
+            <option value="3">🌱 Niski (3)</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('taskModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">Anuluj</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Dodaj zadanie</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: AI QUICK ADD -->
+  <div id="quickAddModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-lg w-full p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <span>⚡ Szybkie dodawanie</span>
+        </h3>
+        <button onclick="closeModal('quickAddModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-4">
+        Automatycznie wyszukuje lub tworzy projekt oraz moduł po nazwie i dodaje zadanie wraz z podpunktami.
+      </p>
+      <form onsubmit="submitQuickAdd(event)" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Nazwa projektu *</label>
+            <input type="text" id="qaProjectName" list="qaProjectSuggestions" required placeholder="np. Ploter" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500" />
+            <datalist id="qaProjectSuggestions"></datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Nazwa modułu *</label>
+            <input type="text" id="qaModuleName" required placeholder="np. Konstrukcja" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Tytuł zadania *</label>
+          <input type="text" id="qaTaskTitle" required placeholder="np. Zamówić profile aluminiowe" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Opis (opcjonalnie)</label>
+          <input type="text" id="qaDescription" placeholder="Dodatkowy kontekst..." class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Podpunkty (każdy w nowej linii, opcjonalnie)</label>
+          <textarea id="qaSubtasks" rows="4" placeholder="Sprawdzić wymiary&#10;Porównać oferty&#10;Złożyć zamówienie" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('quickAddModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">Anuluj</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium">Dodaj wszystko</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT PROJECT -->
+  <div id="editProjectModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Edytuj Projekt</h3>
+        <button onclick="closeModal('editProjectModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="submitEditProject(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Nazwa projektu *</label>
+          <input type="text" id="editProjNameInput" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Opis (opcjonalnie)</label>
+          <textarea id="editProjDescInput" rows="3" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('editProjectModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">Anuluj</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Zapisz zmiany</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT MODULE -->
+  <div id="editModuleModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Edytuj Moduł</h3>
+        <button onclick="closeModal('editModuleModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="submitEditModule(event)" class="space-y-4">
+        <input type="hidden" id="editModuleIdInput" />
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Nazwa modułu *</label>
+          <input type="text" id="editModuleNameInput" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('editModuleModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">Anuluj</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Zapisz</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT TASK -->
+  <div id="editTaskModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Edytuj / Przenieś Zadanie</h3>
+        <button onclick="closeModal('editTaskModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="submitEditTask(event)" class="space-y-4">
+        <input type="hidden" id="editTaskIdInput" />
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Tytuł zadania *</label>
+          <input type="text" id="editTaskTitleInput" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Opis (opcjonalnie)</label>
+          <textarea id="editTaskDescInput" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Moduł (przenieś do)</label>
+            <select id="editTaskModuleSelect" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Priorytet</label>
+            <select id="editTaskPriorityInput" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500">
+              <option value="1">🔥 Wysoki (1)</option>
+              <option value="2">⚡ Normalny (2)</option>
+              <option value="3">🌱 Niski (3)</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('editTaskModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">Anuluj</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Zapisz zmiany</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT SUBTASK -->
+  <div id="editSubtaskModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl max-w-md w-full p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Edytuj Podpunkt</h3>
+        <button onclick="closeModal('editSubtaskModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="submitEditSubtask(event)" class="space-y-4">
+        <input type="hidden" id="editSubtaskIdInput" />
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Treść podpunktu *</label>
+          <input type="text" id="editSubtaskTitleInput" required class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('editSubtaskModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">Anuluj</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Zapisz</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: OBSIDIAN CONFIG -->
+  <div id="obsidianConfigModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-purple-800/60 rounded-xl max-w-lg w-full p-5 shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <span>🟣 Ustawienia Notatek i Obsidian</span>
+        </h3>
+        <button onclick="closeModal('obsidianConfigModal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-4 leading-relaxed">
+        Notatki Markdown mogą zapisywać się bezpośrednio w bazie trackera (działają od razu na iPhonie i Win10) albo jako prawdziwe pliki <code>.md</code> w repozytorium GitHub Twojego Vaulta Obsidian.
+      </p>
+      <form onsubmit="submitObsidianConfig(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Tryb przechowywania notatek</label>
+          <select id="obsModeSelect" onchange="onObsModeSelectChange()" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-purple-500">
+            <option value="internal">📝 Wbudowane w bazę trackera (zalecane, zero konfiguracji)</option>
+            <option value="github">🟣 Bezpośrednio pliki .md w repo GitHub Vaulta Obsidian</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Nazwa Vaulta (dla linku obsidian://)</label>
+            <input type="text" id="obsVaultNameInput" placeholder="np. obsidian" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-purple-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Podfolder dla notatek</label>
+            <input type="text" id="obsSubfolderInput" placeholder="ProjectTracker" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-purple-500" />
+          </div>
+        </div>
+
+        <div id="obsGithubFields" class="hidden space-y-3 pt-2 border-t border-slate-800">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Login GitHub Vaulta (puste = jak Sync)</label>
+              <input type="text" id="obsOwnerInput" placeholder="jak w Sync" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-purple-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Nazwa repo Vaulta *</label>
+              <input type="text" id="obsRepoInput" placeholder="np. obsidian" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-purple-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Gałąź repo Vaulta</label>
+              <input type="text" id="obsBranchInput" value="main" placeholder="main" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:border-purple-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Osobny Token (opcjonalnie)</label>
+              <input type="password" id="obsTokenInput" placeholder="puste = użyj tokena Sync" autocomplete="off" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-base sm:text-sm text-white font-mono focus:outline-none focus:border-purple-500" />
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('obsidianConfigModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">Anuluj</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium">Zapisz konfigurację</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: OBSIDIAN NOTE VIEWER & EDITOR -->
+  <div id="obsidianNoteModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-4">
+    <div class="bg-slate-900 border border-purple-800/60 rounded-xl max-w-3xl w-full p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92dvh]">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 id="obsNoteModalTitle" class="text-base font-bold text-white">🟣 Notatka Markdown</h3>
+            <span id="obsNoteStatusBadge" class="text-[11px] px-2 py-0.5 rounded-full"></span>
+          </div>
+          <p id="obsNoteRelativePath" class="text-xs font-mono text-purple-300 mt-0.5 break-all"></p>
+        </div>
+        <button onclick="closeModal('obsidianNoteModal')" class="text-slate-400 hover:text-white text-lg shrink-0">✕</button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="obsCreateOrSyncBtn" onclick="initOrRegenerateObsidianNote(false)" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium transition">
+            ✨ Utwórz szablon .md
+          </button>
+          <button type="button" onclick="initOrRegenerateObsidianNote(true)" title="Nadpisuje notatkę aktualnym stanem zadań i podpunktów" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs transition">
+            🔄 Odśwież szablon z bazy
+          </button>
+          <a id="obsOpenInAppLink" href="#" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition inline-flex items-center gap-1.5">
+            <span>🟣 Otwórz w Obsidian</span>
+          </a>
+        </div>
+
+        <div id="obsExistingNoteSelectWrapper" class="hidden items-center gap-1.5">
+          <select id="obsExistingNoteSelect" onchange="onSelectExistingVaultNote(this.value)" class="max-w-[220px] px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-300 focus:outline-none focus:border-purple-500">
+            <option value="">🔗 podepnij plik .md z Vaulta...</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex-1 flex flex-col min-h-0">
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-xs font-medium text-slate-300">Treść notatki Markdown (<code>.md</code>):</label>
+          <span id="obsStorageHint" class="text-[11px] text-slate-400"></span>
+        </div>
+        <textarea id="obsNoteContentTextarea" rows="12" placeholder="Kliknij „Utwórz szablon .md” albo wpisz własną treść notatki Markdown i kliknij „Zapisz”..." class="w-full flex-1 p-3 rounded-xl bg-slate-950 border border-slate-800 font-mono text-sm sm:text-xs text-slate-100 leading-relaxed focus:outline-none focus:border-purple-500 resize-y min-h-[200px]"></textarea>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-4 mt-2 border-t border-slate-800">
+        <label id="obsSyncSubtasksLabel" class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <input type="checkbox" id="obsSyncSubtasksCheckbox" checked class="rounded bg-slate-900 border-slate-700 text-purple-500" />
+          <span>Synchronizuj odhaczone <code>- [x]</code> z podpunktami zadania</span>
+        </label>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('obsidianNoteModal')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm">Zamknij</button>
+          <button type="button" id="obsSaveNoteBtn" onclick="saveObsidianNoteContent()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium">
+            💾 Zapisz notatkę
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-5 right-4 left-4 sm:left-auto sm:right-5 bg-slate-800 border border-slate-700 text-white px-4 py-2.5 rounded-xl shadow-xl text-sm hidden items-center justify-center sm:justify-start gap-2 z-50">
+    <span id="toastText"></span>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
